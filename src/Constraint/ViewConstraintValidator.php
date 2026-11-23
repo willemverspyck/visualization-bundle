@@ -17,7 +17,7 @@ final class ViewConstraintValidator extends ConstraintValidator
 
     public function validate(mixed $value, Constraint $constraint): void
     {
-        if (null === $value || '' === $value) {
+        if (null === $value) {
             return;
         }
 
