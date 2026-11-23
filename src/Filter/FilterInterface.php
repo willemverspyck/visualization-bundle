@@ -14,6 +14,7 @@ interface FilterInterface extends RequestInterface
     public const string TYPE_PERCENTAGE = 'percentage';
     public const string TYPE_SELECT = 'select';
     public const string TYPE_TEXT = 'text';
+    public const string TYPE_TEXTAREA = 'textarea';
 
     public function getConfig(): ?array;
 
