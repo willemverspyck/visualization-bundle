@@ -26,12 +26,12 @@ class Log
     private ?int $id = null;
 
     #[Doctrine\ManyToOne(targetEntity: Dashboard::class)]
-    #[Doctrine\JoinColumn(name: 'dashboard_id', referencedColumnName: 'id', nullable: false)]
+    #[Doctrine\JoinColumn(name: 'dashboard_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     #[Validator\NotNull]
     private Dashboard $dashboard;
 
     #[Doctrine\ManyToOne(targetEntity: UserInterface::class)]
-    #[Doctrine\JoinColumn(name: 'user_id', referencedColumnName: 'id', nullable: true)]
+    #[Doctrine\JoinColumn(name: 'user_id', referencedColumnName: 'id', nullable: true, onDelete: 'CASCADE')]
     private ?UserInterface $user = null;
 
     #[Doctrine\Column(name: 'timestamp', type: Types::DATETIME_IMMUTABLE)]
