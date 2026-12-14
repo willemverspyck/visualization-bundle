@@ -77,7 +77,7 @@ readonly class DashboardService
     {
         $data = [];
 
-        $parameters = $this->widgetService->getParametersByDashboard($dashboardAsEntity, $variables);
+        $parameters = $this->getParametersByDashboard($dashboardAsEntity, $variables);
 
         foreach ($parameters as $parameter) {
             if (null === $parameter->getDataAsString()) {
@@ -102,7 +102,7 @@ readonly class DashboardService
     {
         $data = [];
 
-        foreach ($this->widgetService->getParametersByDashboard($dashboardAsEntity, $variables, true) as $parameter) {
+        foreach ($this->getParametersByDashboard($dashboardAsEntity, $variables, true) as $parameter) {
             $name = new ReflectionClass($parameter)->getShortName();
 
             if ($parameter instanceof DateParameterInterface) {
@@ -124,7 +124,7 @@ readonly class DashboardService
     {
         $data = [];
 
-        $parameters = $this->widgetService->getParametersByDashboard($dashboard, $variables);
+        $parameters = $this->getParametersByDashboard($dashboard, $variables);
 
         foreach ($parameters as $parameter) {
             if ($parameter instanceof ParameterInterface && null === $parameter->getDataAsString()) {
@@ -147,7 +147,7 @@ readonly class DashboardService
 
         $multipleParameters = new ArrayCollection();
 
-        $parameters = $this->widgetService->getParametersByDashboard($dashboardAsEntity, $variables, true);
+        $parameters = $this->getParametersByDashboard($dashboardAsEntity, $variables, true);
 
         array_walk($parameters, function (ParameterInterface $parameter) use (&$data, &$multipleParameters, $slug): void {
             $parent = $parameter->getParent();
@@ -172,6 +172,33 @@ readonly class DashboardService
         }
 
         return $data;
+    }
+
+    /**
+     * Get required parameters for dashboard.
+     *
+     * @return array<string, ParameterInterface>
+     *
+     * @throws Exception
+     * @throws ParameterException
+     */
+    public function getParametersByDashboard(DashboardAsEntity $dashboardAsEntity, array $variables = [], bool $request = false): array
+    {
+        $data = [];
+
+        foreach ($dashboardAsEntity->getBlocks() as $block) {
+            $widget = $this->widgetService->getWidgetByBlock($block, $variables, false);
+
+            foreach ($widget->getParameterData() as $parameter) {
+                $name = $parameter->getName();
+
+                if (false === array_key_exists($name, $data) && $this->isParameter($parameter, $request)) {
+                    $data[$name] = $parameter;
+                }
+            }
+        }
+
+        return array_values($data);
     }
 
     public function getRoute(DashboardAsEntity $dashboardAsEntity, array $variables = []): RouteAsModel
@@ -221,5 +248,22 @@ readonly class DashboardService
 
             return $viewAsModel;
         }, $this->viewService->getViews());
+    }
+
+    private function isParameter(ParameterInterface $parameter, bool $request): bool
+    {
+        if (false === $request) {
+            return true;
+        }
+
+        if ($parameter instanceof DateParameterInterface) {
+            return true;
+        }
+
+        if ($parameter instanceof EntityParameterInterface) {
+            return $parameter->isRequest() === $request;
+        }
+
+        return true;
     }
 }

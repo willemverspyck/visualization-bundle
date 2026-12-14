@@ -6,20 +6,21 @@ namespace Spyck\VisualizationBundle\Model;
 
 use Spyck\VisualizationBundle\Controller\DashboardController;
 use Spyck\VisualizationBundle\Controller\MenuController;
+use Spyck\VisualizationBundle\Controller\WidgetController;
 use Symfony\Component\Serializer\Attribute as Serializer;
 
 final class Route
 {
-    #[Serializer\Groups(groups: [DashboardController::GROUP_ITEM, MenuController::GROUP_LIST])]
+    #[Serializer\Groups(groups: [DashboardController::GROUP_ITEM, MenuController::GROUP_LIST, WidgetController::GROUP_ITEM])]
     private string $name;
 
-    #[Serializer\Groups(groups: [DashboardController::GROUP_ITEM, MenuController::GROUP_LIST])]
+    #[Serializer\Groups(groups: [DashboardController::GROUP_ITEM, MenuController::GROUP_LIST, WidgetController::GROUP_ITEM])]
     private ?string $description = null;
 
-    #[Serializer\Groups(groups: [DashboardController::GROUP_ITEM, MenuController::GROUP_LIST])]
+    #[Serializer\Groups(groups: [DashboardController::GROUP_ITEM, MenuController::GROUP_LIST, WidgetController::GROUP_ITEM])]
     private string $url;
 
-    #[Serializer\Groups(groups: [DashboardController::GROUP_ITEM, MenuController::GROUP_LIST])]
+    #[Serializer\Groups(groups: [DashboardController::GROUP_ITEM, MenuController::GROUP_LIST, WidgetController::GROUP_ITEM])]
     private array $variables;
 
     public function getName(): string

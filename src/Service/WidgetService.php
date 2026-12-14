@@ -7,15 +7,14 @@ namespace Spyck\VisualizationBundle\Service;
 use DateTime;
 use DateTimeInterface;
 use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\ORM\NonUniqueResultException;
 use Exception;
 use Psr\Cache\InvalidArgumentException;
 use Psr\Log\LoggerInterface;
 use Spyck\ApiExtension\Model\Pagination;
 use Spyck\VisualizationBundle\Callback\Callback;
 use Spyck\VisualizationBundle\Entity\Block as BlockAsEntity;
-use Spyck\VisualizationBundle\Entity\Dashboard as DashboardAsEntity;
 use Spyck\VisualizationBundle\Entity\Widget as WidgetAsEntity;
+use Spyck\VisualizationBundle\Event\RouteEvent;
 use Spyck\VisualizationBundle\Event\WidgetEvent;
 use Spyck\VisualizationBundle\Exception\ParameterException;
 use Spyck\VisualizationBundle\Field\AbstractFieldInterface;
@@ -42,11 +41,9 @@ use Spyck\VisualizationBundle\Parameter\ParameterInterface;
 use Spyck\VisualizationBundle\Parameter\WeekEndParameter;
 use Spyck\VisualizationBundle\Parameter\WeekParameter;
 use Spyck\VisualizationBundle\Parameter\WeekStartParameter;
-use Spyck\VisualizationBundle\Repository\DashboardRepository;
 use Spyck\VisualizationBundle\Repository\WidgetRepository;
 use Spyck\VisualizationBundle\Request\MultipleRequestInterface;
 use Spyck\VisualizationBundle\Request\RequestInterface;
-use Spyck\VisualizationBundle\Route\RouteForDashboard;
 use Spyck\VisualizationBundle\Route\RouteInterface;
 use Spyck\VisualizationBundle\Utility\ArrayUtility;
 use Spyck\VisualizationBundle\Utility\CacheUtility;
@@ -74,7 +71,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 #[AutoconfigureTag('monolog.logger', ['channel' => 'spyck_visualization'])]
 readonly class WidgetService
 {
-    public function __construct(#[Autowire(service: 'spyck.visualization.config.cache.adapter')] private CacheInterface $cache, private DashboardRepository $dashboardRepository, private readonly EventDispatcherInterface $eventDispatcher, private readonly LoggerInterface $logger, private RepositoryService $repositoryService, private RequestStack $requestStack, private RouterInterface $router, private TranslatorInterface $translator, private UserService $userService, private UrlGeneratorInterface $urlGenerator, private WidgetRepository $widgetRepository, #[Autowire(param: 'spyck.visualization.config.cache.active')] private bool $cacheActive, #[Autowire(param: 'spyck.visualization.config.request')] private array $request, #[AutowireLocator(services: 'spyck.visualization.widget')] private ServiceLocator $serviceLocator)
+    public function __construct(#[Autowire(service: 'spyck.visualization.config.cache.adapter')] private CacheInterface $cache, private readonly EventDispatcherInterface $eventDispatcher, private readonly LoggerInterface $logger, private RepositoryService $repositoryService, private RequestStack $requestStack, private RouterInterface $router, private TranslatorInterface $translator, private UserService $userService, private UrlGeneratorInterface $urlGenerator, private WidgetRepository $widgetRepository, #[Autowire(param: 'spyck.visualization.config.cache.active')] private bool $cacheActive, #[Autowire(param: 'spyck.visualization.config.request')] private array $request, #[AutowireLocator(services: 'spyck.visualization.widget')] private ServiceLocator $serviceLocator)
     {
     }
 
@@ -196,10 +193,6 @@ readonly class WidgetService
                 FieldInterface::TYPE_CURRENCY, FieldInterface::TYPE_NUMBER, FieldInterface::TYPE_PERCENTAGE => DataUtility::assert(null !== $config->getPrecision(), new Exception(sprintf('Precision must be NULL for "%s"', $field->getType()))),
                 default => DataUtility::assert(null === $config->getPrecision(), new Exception(sprintf('Precision must not be NULL for "%s"', $field->getType()))),
             };
-
-            foreach ($field->getRoutes() as $route) {
-                $this->setRoute($route);
-            }
         }, false);
 
         $total = $widget->getTotal();
@@ -227,38 +220,9 @@ readonly class WidgetService
     }
 
     /**
-     * Get required parameters for dashboard.
-     *
-     * @return array<string, ParameterInterface>
-     *
-     * @throws Exception
-     * @throws ParameterException
-     */
-    public function getParametersByDashboard(DashboardAsEntity $dashboardAsEntity, array $variables = [], bool $request = false): array
-    {
-        $data = [];
-
-        foreach ($dashboardAsEntity->getBlocks() as $block) {
-            $widget = $this->getWidgetByBlock($block, $variables, false);
-
-            foreach ($widget->getParameterData() as $parameter) {
-                $name = $parameter->getName();
-
-                if (false === array_key_exists($name, $data) && $this->validateParameter($parameter, $request)) {
-                    $data[$name] = $parameter;
-                }
-            }
-        }
-
-        return array_values($data);
-    }
-
-    /**
      * @throws Exception
      * @throws InvalidArgumentException
      * @throws ParameterException
-     *
-     * @todo: setParametersAsString and setParametersAsStringForSlug for unique naming when downloading
      */
     private function getDashboardAsModel(?WidgetAsEntity $widgetAsEntity, array $variables = [], ?string $view = null): DashboardAsModel
     {
@@ -377,52 +341,6 @@ readonly class WidgetService
         });
 
         $widget->setParameters($parameters);
-    }
-
-    /**
-     * @throws Exception
-     * @throws NonUniqueResultException
-     */
-    public function setRoute(RouteInterface $route): void
-    {
-        if (false === $route instanceof RouteForDashboard) {
-            return;
-        }
-
-        $dashboard = $this->dashboardRepository->getDashboardByCode($route->getCode());
-
-        if (null === $dashboard) {
-            $this->logger->warning(sprintf('Dashboard not found (%s)', $route->getCode()));
-
-            return;
-        }
-
-        if (null === $route->getName()) {
-            $route->setName($dashboard->getName());
-        }
-
-        $route->setUrl($this->urlGenerator->generate('spyck_visualization_dashboard_show', [
-            'dashboardId' => $dashboard->getId(),
-        ]));
-
-        $variables = [];
-
-        $fields = $route->getData();
-
-        $request = $this->requestStack->getCurrentRequest();
-
-        $parameters = $this->getParametersByDashboard($dashboard);
-
-        foreach ($parameters as $parameter) {
-            if ($parameter instanceof EntityParameterInterface) {
-                $name = $parameter::getName();
-                $field = $parameter::getField();
-
-                $variables[$field] = array_key_exists($name, $fields) ? sprintf('{%s}', $fields[$name]) : $request?->query->get($field);
-            }
-        }
-
-        $route->setVariables($variables);
     }
 
     /**
@@ -811,70 +729,21 @@ readonly class WidgetService
     {
         $content = [];
 
-        foreach ($field->getRoutes() as $route) {
-            $url = $this->getRouteUrl($route);
-            $variables = $this->getRouteVariables($route, $data);
+        $field->getRoutes()->forAll(function (int $index, RouteInterface $route) use ($data, &$content): void {
+            $routeEvent = new RouteEvent($route, $data);
 
-            if (null !== $url && null !== $variables) {
-                $content[] = [
-                    'name' => $route->getName(),
-                    'url' => $url,
-                    'variables' => $variables,
-                ];
+            $this->eventDispatcher->dispatch($routeEvent);
+
+            $routeAsModel = $routeEvent->getRouteAsModel();
+
+            if (null === $routeAsModel) {
+                return;
             }
-        }
+
+            $content[] = $routeAsModel;
+        });
 
         return $content;
-    }
-
-    /**
-     * @throws Exception
-     */
-    private function getRouteUrl(RouteInterface $route): ?string
-    {
-        if (null === $route->getName() || null === $route->getUrl()) {
-            return null;
-        }
-
-        return $route->getUrl();
-    }
-
-    /**
-     * @throws Exception
-     */
-    private function getRouteVariables(RouteInterface $route, array $data): ?array
-    {
-        if (null === $route->getName() || null === $route->getUrl()) {
-            return null;
-        }
-
-        $query = [];
-
-        $parameters = $route->getVariables();
-
-        foreach ($parameters as $name => $value) {
-            if (null === $value) {
-                return null;
-            }
-
-            if (1 === preg_match('/{([\w]+)}/', $value, $matches)) {
-                $key = $matches[1];
-
-                if (false === array_key_exists($key, $data)) {
-                    throw new Exception(sprintf('Route parameter "%s" not found in data', $key));
-                }
-
-                $value = $data[$key];
-
-                if (null === $value) {
-                    return null;
-                }
-            }
-
-            $query[$name] = $value;
-        }
-
-        return $query;
     }
 
     /**
@@ -941,22 +810,5 @@ readonly class WidgetService
         }
 
         return $data;
-    }
-
-    private function validateParameter(ParameterInterface $parameter, bool $request): bool
-    {
-        if (false === $request) {
-            return true;
-        }
-
-        if ($parameter instanceof DateParameterInterface) {
-            return true;
-        }
-
-        if ($parameter instanceof EntityParameterInterface) {
-            return $parameter->isRequest() === $request;
-        }
-
-        return true;
     }
 }
