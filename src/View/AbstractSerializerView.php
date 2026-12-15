@@ -12,6 +12,7 @@ use Spyck\VisualizationBundle\Controller\WidgetController;
 use Spyck\VisualizationBundle\Field\FieldInterface;
 use Spyck\VisualizationBundle\Model\Block;
 use Spyck\VisualizationBundle\Model\Dashboard;
+use Spyck\VisualizationBundle\Model\Data;
 use Spyck\VisualizationBundle\Utility\ViewUtility;
 use Spyck\VisualizationBundle\Utility\WidgetUtility;
 use Symfony\Component\Serializer\Normalizer\AbstractNormalizer;
@@ -46,11 +47,17 @@ abstract class AbstractSerializerView extends AbstractView
                 'data' => function (array $data) use ($widget): iterable {
                     foreach ($data as $row) {
                         yield WidgetUtility::mapFields($widget->getFields(), function (FieldInterface $field, int $index) use ($row): array {
-                            return [
-                                'value' => $this->getValue($field->getType(), $field->getConfig(), $row[$index]['value']),
-                                'valueFormat' => $this->getValueFormat($field->getType(), $field->getConfig(), $row[$index]['value']),
-                                'routes' => $row[$index]['routes'],
-                            ];
+                            $dataAsModel = $row[$index];
+
+                            if ($dataAsModel instanceof Data) {
+                                return [
+                                    'value' => $this->getValue($field->getType(), $field->getConfig(), $dataAsModel->getValue()),
+                                    'valueFormat' => $this->getValueFormat($field->getType(), $field->getConfig(), $dataAsModel->getValue()),
+                                    'routes' => $dataAsModel->getRoutes(),
+                                ];
+                            }
+
+                            throw new Exception(sprintf('Object "%s" must be instance of "%s"', get_class($dataAsModel), Data::class));
                         });
                     }
                 },

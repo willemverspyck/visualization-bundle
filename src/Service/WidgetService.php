@@ -26,9 +26,10 @@ use Spyck\VisualizationBundle\Filter\FilterInterface;
 use Spyck\VisualizationBundle\Filter\LimitFilter;
 use Spyck\VisualizationBundle\Filter\OffsetFilter;
 use Spyck\VisualizationBundle\Filter\OptionFilterInterface;
-use Spyck\VisualizationBundle\Model\Aggregate;
+use Spyck\VisualizationBundle\Model\Aggregate as AggregateAsModel;
 use Spyck\VisualizationBundle\Model\Block as BlockAsModel;
 use Spyck\VisualizationBundle\Model\Dashboard as DashboardAsModel;
+use Spyck\VisualizationBundle\Model\Data as DataAsModel;
 use Spyck\VisualizationBundle\Model\Widget as WidgetAsModel;
 use Spyck\VisualizationBundle\Parameter\DayEndParameter;
 use Spyck\VisualizationBundle\Parameter\DayParameter;
@@ -359,7 +360,7 @@ readonly class WidgetService
         return $entity;
     }
 
-    private function getAggregate(AbstractFieldInterface $field, array $data): Aggregate
+    private function getAggregate(AbstractFieldInterface $field, array $data): AggregateAsModel
     {
         if ($field instanceof MultipleFieldInterface) {
             $fields = $field->getChildren();
@@ -387,7 +388,7 @@ readonly class WidgetService
             }
         }
 
-        $aggregate = new Aggregate();
+        $aggregate = new AggregateAsModel();
 
         if (1 !== count($types)) {
             return $aggregate;
@@ -418,11 +419,10 @@ readonly class WidgetService
         $content = [];
 
         foreach ($data as $row) {
-            $content[] = WidgetUtility::mapFields($fields, function (Field $field) use ($row): array {
-                return [
-                    'value' => $this->getValue($field, $row),
-                    'routes' => $this->getRoutes($field, $row),
-                ];
+            $content[] = WidgetUtility::mapFields($fields, function (Field $field) use ($row): DataAsModel {
+                return new DataAsModel()
+                    ->setValue($this->getValue($field, $row))
+                    ->setRoutes($this->getRoutes($field, $row));
             });
         }
 
