@@ -106,11 +106,19 @@ readonly class DashboardService
             $name = new ReflectionClass($parameter)->getShortName();
 
             if ($parameter instanceof DateParameterInterface) {
-                $data[$name] = $parameter->getDataForRequest();
+                $data[] = [
+                    'code' => $name,
+                    'name' => $this->translator->trans(id: sprintf('parameter.%s.name', $parameter->getName()), domain: 'SpyckVisualizationBundle'),
+                    'data' => $parameter->getDataForRequest(),
+                ];
             }
 
             if ($parameter instanceof EntityParameterInterface) {
-                $data[$name] = $parameter;
+                $data[] = [
+                    'code' => $name,
+                    'name' => $this->translator->trans(id: sprintf('parameter.%s.name', $parameter->getName()), domain: 'SpyckVisualizationBundle'),
+                    'data' => $parameter,
+                ];
             }
         }
 
